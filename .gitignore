@@ -1,5 +1,7 @@
 .venv/
+.adk/
 __pycache__/
+**/__pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
@@ -10,6 +12,5 @@ secrets/
 **/client_secret*.json
 **/application_default_credentials.json
 .DS_Store
-.adk/
 .gemini/tmp/
 node_modules/

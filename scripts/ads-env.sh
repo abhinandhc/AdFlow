@@ -1,19 +1,28 @@
 #!/usr/bin/env bash
-# Source this file from the AdFlow repo root:
-#   source scripts/ads-env.sh
+# source scripts/ads-env.sh
 
 eval "$(/opt/homebrew/bin/brew shellenv)"
 export PATH="$HOME/.local/bin:$PATH"
 
-_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [ -n "${ZSH_VERSION:-}" ]; then
+  _SCRIPT_PATH="${(%):-%x}"
+elif [ -n "${BASH_SOURCE[0]:-}" ]; then
+  _SCRIPT_PATH="${BASH_SOURCE[0]}"
+else
+  _SCRIPT_PATH="$0"
+fi
+_ROOT="$(cd "$(dirname "$_SCRIPT_PATH")/.." && pwd)"
+_ENV="$_ROOT/ads_manager/.env"
 
-export GOOGLE_CLOUD_PROJECT=adsflow-516713
-export GOOGLE_APPLICATION_CREDENTIALS="$HOME/.config/gcloud/application_default_credentials.json"
-export GOOGLE_ADS_LOGIN_CUSTOMER_ID=6627883719
-export GOOGLE_ADS_MCP_TOOLS_CONFIG="$_REPO_ROOT/ads_manager/tools_config.yaml"
+[ -f "$_ENV" ] || { echo "Missing $_ENV"; return 1 2>/dev/null || exit 1; }
 
-echo "Ads env loaded:"
-echo "  GOOGLE_CLOUD_PROJECT=$GOOGLE_CLOUD_PROJECT"
-echo "  GOOGLE_APPLICATION_CREDENTIALS=$GOOGLE_APPLICATION_CREDENTIALS"
-echo "  GOOGLE_ADS_LOGIN_CUSTOMER_ID=$GOOGLE_ADS_LOGIN_CUSTOMER_ID"
-echo "  GOOGLE_ADS_MCP_TOOLS_CONFIG=$GOOGLE_ADS_MCP_TOOLS_CONFIG"
+while IFS= read -r line || [ -n "$line" ]; do
+  case "$line" in ''|\#*) continue ;; esac
+  [[ "$line" == *=* ]] && export "$line"
+done < "$_ENV"
+
+export GOOGLE_ADS_LOGIN_CUSTOMER_ID="${GOOGLE_ADS_LOGIN_CUSTOMER_ID//-/}"
+export GOOGLE_ADS_CUSTOMER_ID="${GOOGLE_ADS_CUSTOMER_ID//-/}"
+export GOOGLE_ADS_MCP_TOOLS_CONFIG="$_ROOT/ads_manager/tools_config.yaml"
+
+echo "Loaded ads_manager/.env (MCC=$GOOGLE_ADS_LOGIN_CUSTOMER_ID client=$GOOGLE_ADS_CUSTOMER_ID)"

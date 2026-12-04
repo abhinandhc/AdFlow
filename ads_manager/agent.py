@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -12,65 +13,67 @@ from google.adk.tools.mcp_tool.mcp_session_manager import StdioConnectionParams
 from mcp import StdioServerParameters
 
 _AGENT_DIR = Path(__file__).resolve().parent
-_REPO_ROOT = _AGENT_DIR.parent
 _TOOLS_CONFIG = _AGENT_DIR / "tools_config.yaml"
 
-load_dotenv(_AGENT_DIR / ".env")
+load_dotenv(_AGENT_DIR / ".env", override=True)
+os.environ.setdefault("GOOGLE_GENAI_USE_VERTEXAI", "FALSE")
+
+_local_bin = str(Path.home() / ".local/bin")
+_path = os.environ.get("PATH", "")
+if _local_bin not in _path.split(":"):
+    _path = f"{_local_bin}:{_path}" if _path else _local_bin
+
+_mcc = "".join(c for c in os.getenv("GOOGLE_ADS_LOGIN_CUSTOMER_ID", "") if c.isdigit())
+_client = "".join(c for c in os.getenv("GOOGLE_ADS_CUSTOMER_ID", "") if c.isdigit())
+if not _mcc or not _client:
+    raise RuntimeError(
+        "Set GOOGLE_ADS_LOGIN_CUSTOMER_ID (MCC) and GOOGLE_ADS_CUSTOMER_ID "
+        "(test client) in ads_manager/.env"
+    )
+
+os.environ["GOOGLE_ADS_LOGIN_CUSTOMER_ID"] = _mcc
+os.environ["GOOGLE_ADS_CUSTOMER_ID"] = _client
 
 _mcp_env = {
-    key: value
-    for key, value in {
-        "GOOGLE_CLOUD_PROJECT": os.getenv("GOOGLE_CLOUD_PROJECT"),
-        "GOOGLE_APPLICATION_CREDENTIALS": os.getenv(
-            "GOOGLE_APPLICATION_CREDENTIALS",
-            str(Path.home() / ".config/gcloud/application_default_credentials.json"),
-        ),
-        "GOOGLE_ADS_LOGIN_CUSTOMER_ID": os.getenv("GOOGLE_ADS_LOGIN_CUSTOMER_ID"),
-        "GOOGLE_ADS_MCP_TOOLS_CONFIG": str(_TOOLS_CONFIG),
-        "PATH": os.environ.get("PATH", ""),
-        "HOME": os.environ.get("HOME", ""),
-    }.items()
-    if value
+    **os.environ,
+    "PATH": _path,
+    "GOOGLE_ADS_LOGIN_CUSTOMER_ID": _mcc,
+    "GOOGLE_ADS_CUSTOMER_ID": _client,
+    "GOOGLE_ADS_MCP_TOOLS_CONFIG": str(_TOOLS_CONFIG),
+    "GOOGLE_APPLICATION_CREDENTIALS": os.getenv(
+        "GOOGLE_APPLICATION_CREDENTIALS",
+        str(Path.home() / ".config/gcloud/application_default_credentials.json"),
+    ),
 }
 
-google_ads_toolset = McpToolset(
-    connection_params=StdioConnectionParams(
-        server_params=StdioServerParameters(
-            command="google-ads-mcp",
-            args=[],
-            env=_mcp_env,
-        ),
-        timeout=60,
-    ),
-)
-
 root_agent = Agent(
-    model="gemini-2.5-flash",
+    model="gemini-3.6-flash",
     name="google_ads_manager_agent",
-    description=(
-        "A Google Ads specialist that connects to a Manager (MCC) test account "
-        "via google-ads-mcp and pulls campaign and performance data."
-    ),
+    description="Pull Google Ads campaign data via google-ads-mcp (read-only).",
     instruction=(
-        "You are a Google Ads reporting specialist for AdFlow.\n\n"
-        "Scope:\n"
-        "- Read-only: list accessible customers, inspect resource metadata, and "
-        "query campaign / ad group / metrics data.\n"
-        "- Do not attempt create, update, pause, enable, budget, or label mutations.\n\n"
-        "How to work:\n"
-        "1. Start with customers_list_accessible_customers when the account "
-        "context is unclear.\n"
-        "2. Use metadata_get_resource_metadata for a resource (for example "
-        "'campaign') before inventing field names.\n"
-        "3. Use search_search with structured fields/conditions to pull "
-        "campaign performance. Prefer ENABLED campaigns unless asked otherwise.\n"
-        "4. When querying through a manager account, pass login_customer_id "
-        f"({os.getenv('GOOGLE_ADS_LOGIN_CUSTOMER_ID', 'from env')}) if the tool "
-        "requires it.\n"
-        "5. Present concise tables: campaign name/id, status, clicks, "
-        "impressions, cost (convert micros to currency), conversions when present.\n"
-        "6. Never invent metrics. If a tool fails or returns no rows, say so "
-        "clearly and suggest the next check.\n"
+        "You list campaigns for AdFlow using google-ads-mcp search_search.\n\n"
+        f"Always use customer_id=\"{_client}\" and login_customer_id=\"{_mcc}\".\n"
+        "Do not query other customer IDs unless the user asks.\n\n"
+        "Default campaign query:\n"
+        f"- customer_id=\"{_client}\"\n"
+        f"- login_customer_id=\"{_mcc}\"\n"
+        "- resource=\"campaign\"\n"
+        "- fields=[\"campaign.id\",\"campaign.name\",\"campaign.status\","
+        "\"metrics.clicks\",\"metrics.impressions\",\"metrics.cost_micros\"]\n"
+        "- conditions=[\"campaign.status = 'ENABLED'\"] unless asked otherwise\n\n"
+        "Return a short table (name/id, status, clicks, impressions, cost). "
+        "Convert cost_micros to currency. Never invent metrics. Read-only only."
     ),
-    tools=[google_ads_toolset],
+    tools=[
+        McpToolset(
+            connection_params=StdioConnectionParams(
+                server_params=StdioServerParameters(
+                    command=shutil.which("google-ads-mcp", path=_path) or "google-ads-mcp",
+                    args=[],
+                    env=_mcp_env,
+                ),
+                timeout=120,
+            ),
+        )
+    ],
 )
