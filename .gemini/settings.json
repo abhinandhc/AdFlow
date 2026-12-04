@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "google-ads-mcp": {
+      "command": "google-ads-mcp",
+      "args": [],
+      "env": {
+        "GOOGLE_CLOUD_PROJECT": "$GOOGLE_CLOUD_PROJECT",
+        "GOOGLE_APPLICATION_CREDENTIALS": "$GOOGLE_APPLICATION_CREDENTIALS",
+        "GOOGLE_ADS_LOGIN_CUSTOMER_ID": "$GOOGLE_ADS_LOGIN_CUSTOMER_ID",
+        "GOOGLE_ADS_MCP_TOOLS_CONFIG": "/Users/abhinandh.c/Documents/AdFlow/ads_manager/tools_config.yaml"
+      }
+    }
+  }
+}

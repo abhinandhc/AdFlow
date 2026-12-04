@@ -1,0 +1,7 @@
+# Read-only Google Ads MCP tool namespaces for AdFlow.
+namespaces:
+  customers: true
+  search: true
+  metadata: true
+  labels: false
+  assets: false
